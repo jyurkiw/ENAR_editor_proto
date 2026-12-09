@@ -2,7 +2,7 @@
 ability scores, attributes and CR, traits, attacks with a hit that starts with a comma and a
 <dc> in the grapple text, actions moved and one deleted, legendary actions and their
 uses); a second stat block, the Forkjaw Matriarch, added after it and given the lair; in
-townsfolk.xml stat blocks added, moved and deleted; the Preview panel."""
+townsfolk.xml stat blocks added, moved, deleted and copied; the Preview panel."""
 import re
 
 from lxml import etree
@@ -244,6 +244,19 @@ def test_townsfolk(ui, app):
     asked = app.confirms_asked()
     assert asked == ['Delete the stat block "scratch"?'], asked
     assert ids() == ['toll-warden', 'ferry-hand']
+
+    # A copy of the ferry hand goes after it, opened to be renamed: the ferry master.
+    ui.click_applies(row('ferry-hand').get_by_role('button', name='Copy'))
+    assert ids() == ['toll-warden', 'ferry-hand', 'ferry-hand-copy']
+    ident = card(ui, 'Stat block')
+    expect(ui.field('Name', scope=ident)).to_have_value('Ferry Hand (copy)')
+    ui.field('Name', scope=ident).fill('Ferry Master')
+    ui.field('Id', scope=ident).fill('ferry-master')
+    ui.apply(ident)
+    assert ids() == ['toll-warden', 'ferry-hand', 'ferry-master']
+    master, hand = mon(ui, TOWN, 'ferry-master'), mon(ui, TOWN, 'ferry-hand')
+    assert master.findtext('name') == 'Ferry Master'
+    assert etree.tostring(master.find('heading')) == etree.tostring(hand.find('heading'))
 
 
 def test_preview(ui):

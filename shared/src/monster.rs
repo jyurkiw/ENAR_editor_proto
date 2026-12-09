@@ -20,6 +20,9 @@ pub enum MonsterEdit {
     Delete { id: String },
     /// Move a stat block before another, or to the end when `before` is None.
     Move { id: String, before: Option<String> },
+    /// A copy of stat block `id`, right after it, as `new_id` named `new_name`. Its own
+    /// entry parts (brief, habitats, lore: ids unique across the file) get fresh ids.
+    Copy { id: String, new_id: String, new_name: String },
 }
 
 fn attr(source: &str, n: &StructNode, name: &str) -> Option<String> {
@@ -144,6 +147,43 @@ pub fn plan(source: &str, e: &MonsterEdit) -> Result<String, String> {
             }
             edit::move_element(source, &nodes[n], target.map(|t| &nodes[t]), mons.last().map(|l| &nodes[*l]))?
         }
+        MonsterEdit::Copy { id, new_id, new_name } => {
+            let new_id = new_id.trim();
+            if new_id.is_empty() {
+                return Err("the copy needs an id".into());
+            }
+            if find_monster(source, &nodes, new_id).is_some() {
+                return Err(format!("there's already a stat block \"{new_id}\" in this file"));
+            }
+            let n = find(id)?;
+            // The stat block renamed in place first (its id, its name, its parts' ids), so
+            // its text can be lifted out whole.
+            let mut taken: Vec<String> = nodes.iter().filter_map(|x| attr(source, x, "id")).collect();
+            taken.push(new_id.to_string());
+            let mut renames = vec![edit::set_attr(source, &nodes[n], "id", Some(new_id)).ok_or("can't rename the copy")?];
+            let kids = || nodes[n].children.iter().map(|c| &nodes[*c]);
+            if let Some(name) = kids().find(|k| k.tag == "name") {
+                renames.extend(edit::set_text(source, name, new_name.trim()));
+            }
+            for part in kids() {
+                let Some(old) = attr(source, part, "id").filter(|i| !i.is_empty()) else { continue };
+                let fresh = crate::statblock::fresh(&format!("{old}-copy"), &taken);
+                taken.push(fresh.clone());
+                renames.extend(edit::set_attr(source, part, "id", Some(&fresh)));
+            }
+            let renamed = edit::apply(source, &renames)?;
+            let rnodes = parse(&renamed).map_err(|e| e.message)?.nodes;
+            let r = &rnodes[find_monster(&renamed, &rnodes, new_id).ok_or("can't copy the stat block")?];
+            // Lines after the first, relative to the element's own indentation.
+            let indent = edit::line_indent(&renamed, r.start).to_string();
+            let xml = renamed[r.start..r.end]
+                .split('\n')
+                .enumerate()
+                .map(|(i, l)| if i == 0 { l } else { l.strip_prefix(indent.as_str()).unwrap_or(l) })
+                .collect::<Vec<_>>()
+                .join("\n");
+            vec![edit::insert_child(source, Anchor::After(&nodes[n]), &xml).ok_or("can't place the copy")?]
+        }
     };
     edit::apply(source, &splices)
 }
@@ -167,6 +207,48 @@ mod tests {
 
     fn ids(s: &str) -> Vec<String> {
         stat_blocks(s, &parse(s).unwrap().nodes).into_iter().map(|(i, _)| i).collect()
+    }
+
+    #[test]
+    fn copy_a_stat_block() {
+        let src = r#"<?xml version="1.0"?>
+<monsters>
+    <name>Gnolls</name>
+    <shortNoun>gnoll</shortNoun>
+    <monster id="a">
+        <name>A</name>
+        <brief id="a-brief">The first.</brief>
+        <actions>
+            <action id="bite" name="Bite">It bites.</action>
+        </actions>
+    </monster>
+    <monster id="b">
+        <name>B</name>
+    </monster>
+</monsters>
+"#;
+        let out = plan(src, &MonsterEdit::Copy { id: "a".into(), new_id: "a-copy".into(), new_name: "A (copy)".into() }).unwrap();
+        assert_eq!(ids(&out), ["a", "a-copy", "b"]);
+        // Laid out like the original; its own part id is fresh, its actions' ids stay (they're
+        // the stat block's own).
+        assert!(out.contains(concat!(
+            "    </monster>\n",
+            "    <monster id=\"a-copy\">\n",
+            "        <name>A (copy)</name>\n",
+            "        <brief id=\"a-brief-copy\">The first.</brief>\n",
+            "        <actions>\n",
+            "            <action id=\"bite\" name=\"Bite\">It bites.</action>\n",
+            "        </actions>\n",
+            "    </monster>\n",
+            "    <monster id=\"b\">",
+        )), "{out}");
+        // The original is untouched.
+        assert!(out.contains("<monster id=\"a\">\n        <name>A</name>\n        <brief id=\"a-brief\">"), "{out}");
+        // A second copy gets ids of its own; a taken id or an empty one is refused.
+        let again = plan(&out, &MonsterEdit::Copy { id: "a".into(), new_id: "a-copy-2".into(), new_name: "A again".into() }).unwrap();
+        assert!(again.contains("<brief id=\"a-brief-copy-2\">"), "{again}");
+        assert!(plan(&out, &MonsterEdit::Copy { id: "a".into(), new_id: "b".into(), new_name: "x".into() }).is_err());
+        assert!(plan(src, &MonsterEdit::Copy { id: "a".into(), new_id: " ".into(), new_name: "x".into() }).is_err());
     }
 
     #[test]
