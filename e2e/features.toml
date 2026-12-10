@@ -61,7 +61,7 @@
 "Lair and effects" = ["test_07_monster_family.py::test_lair"]
 "Stat block form" = ["test_08_stat_blocks.py::test_heading", "test_08_stat_blocks.py::test_ability_scores", "test_08_stat_blocks.py::test_attributes"]
 "Traits and actions" = ["test_08_stat_blocks.py::test_traits", "test_08_stat_blocks.py::test_attacks", "test_08_stat_blocks.py::test_legendary_actions"]
-"Stat blocks: add, move, delete" = ["test_08_stat_blocks.py::test_the_matriarch", "test_08_stat_blocks.py::test_townsfolk"]
+"Stat blocks: add, move, delete, copy" = ["test_08_stat_blocks.py::test_the_matriarch", "test_08_stat_blocks.py::test_townsfolk"]
 "Raw XML editor" = ["test_08_stat_blocks.py::test_raw_xml"]
 "Template stat blocks: formulas and choices" = ["test_11_appendix_and_back_matter.py::test_a_template"]
 "Preview panel" = ["test_08_stat_blocks.py::test_preview"]

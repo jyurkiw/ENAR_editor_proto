@@ -73,7 +73,8 @@ fn StatBlocks(tab: DocTab, path: StoredValue<Vec<usize>>) -> impl IntoView {
                     let count = list.len();
                     list.into_iter().enumerate().map(|(pos, (bid, bname))| {
                         let here = current.get().as_deref() == Some(bid.as_str());
-                        let (b1, b2, b3, b4) = (bid.clone(), bid.clone(), bid.clone(), bid.clone());
+                        let (b1, b2, b3, b4, b5) = (bid.clone(), bid.clone(), bid.clone(), bid.clone(), bid.clone());
+                        let copy_name = if bname.is_empty() { format!("{bid} (copy)") } else { format!("{bname} (copy)") };
                         let prev = (pos > 0).then(|| blocks.with_untracked(|b| b[pos - 1].0.clone()));
                         let after_next = blocks.with_untracked(|b| b.get(pos + 2).map(|x| x.0.clone()));
                         view! {
@@ -87,6 +88,12 @@ fn StatBlocks(tab: DocTab, path: StoredValue<Vec<usize>>) -> impl IntoView {
                                     on:click=move |_| apply(tab, Change::Monster { edit: MonsterEdit::Move { id: b2.clone(), before: prev.clone() } })>"↑"</button>
                                 <button class="icon-btn" title="Move down" disabled=move || { pos + 1 >= count || busy() }
                                     on:click=move |_| apply(tab, Change::Monster { edit: MonsterEdit::Move { id: b3.clone(), before: after_next.clone() } })>"↓"</button>
+                                <button class="small" title="Copy this stat block: the copy goes after it, ready to rename" disabled=busy
+                                    on:click=move |_| {
+                                        let taken: Vec<String> = blocks.with_untracked(|b| b.iter().map(|(i, _)| i.clone()).collect());
+                                        let new_id = shared::statblock::fresh(&format!("{b5}-copy"), &taken);
+                                        apply(tab, Change::Monster { edit: MonsterEdit::Copy { id: b5.clone(), new_id, new_name: copy_name.clone() } });
+                                    }>"Copy"</button>
                                 <button class="icon-btn danger" disabled=move || { count <= 1 || busy() }
                                     title=if count <= 1 { "A monster file needs at least one stat block" } else { "Delete this stat block" }
                                     on:click=move |_: MouseEvent| {

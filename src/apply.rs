@@ -108,6 +108,8 @@ fn pick(change: &Change, on_root: bool, d: &DocData) -> Option<usize> {
         Change::Monster { edit } => match edit {
             MonsterEdit::Add { id, .. } | MonsterEdit::Move { id, .. } => monster::find_monster(&d.source, &d.nodes, id),
             MonsterEdit::Delete { .. } => Some(0),
+            // The copy, to rename it.
+            MonsterEdit::Copy { new_id, .. } => monster::find_monster(&d.source, &d.nodes, new_id),
         },
         Change::Box { edit } => {
             boxes::find(&d.source, &d.nodes, edit.at()).or_else(|| block::find(&d.source, &d.nodes, &edit.at().at))

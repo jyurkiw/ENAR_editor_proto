@@ -100,4 +100,34 @@
       </challengeRatings>
     </attributes>
   </monster>
+  <monster id="ferry-master">
+    <name>Ferry Master</name>
+    <heading>
+      <sizes>
+        <size>Medium</size>
+      </sizes>
+      <type>Humanoid</type>
+      <alignment>Neutral</alignment>
+      <armorClass>10</armorClass>
+      <initiativeBonus/>
+      <hitDice>1</hitDice>
+      <proficiencyBonus>2</proficiencyBonus>
+      <speeds>
+        <speed id="ground" name="ground" value="30"/>
+      </speeds>
+    </heading>
+    <statBlock>
+      <stat name="str" value="10"/>
+      <stat name="dex" value="10"/>
+      <stat name="con" value="10"/>
+      <stat name="int" value="10"/>
+      <stat name="wis" value="10"/>
+      <stat name="cha" value="10"/>
+    </statBlock>
+    <attributes>
+      <challengeRatings>
+        <challengeRating value="0"/>
+      </challengeRatings>
+    </attributes>
+  </monster>
 </monsters>
