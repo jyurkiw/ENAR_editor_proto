@@ -100,6 +100,7 @@ pub fn Dialogs() -> impl IntoView {
         Some(Dialog::NewMagicItem { parent }) => view! { <NewMagicItemDialog parent/> }.into_any(),
         Some(Dialog::NewSpell { parent }) => view! { <NewSpellDialog parent/> }.into_any(),
         Some(Dialog::NewChapter { tab }) => view! { <NewChapterDialog tab_id=tab/> }.into_any(),
+        Some(Dialog::Import { tab, place }) => view! { <crate::import_dialog::ImportDialog tab_id=tab place/> }.into_any(),
         Some(Dialog::PillAll { tab, title, cands, all }) => view! { <PillAllDialog tab_id=tab title cands all/> }.into_any(),
     }
 }

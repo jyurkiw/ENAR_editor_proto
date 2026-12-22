@@ -79,3 +79,79 @@ def test_a_new_reference_card_keeps_quick_typing(edge):
     expect(value).to_have_value('typed at once')
     expect(card.locator('input[data-attr=id]')).to_have_value('')
     card.get_by_role('button', name='Discard').click()
+
+
+def fmt_button(p, name):
+    return p.editor.locator('.fmt-bar').get_by_role('button', name=name[0], exact=True)
+
+
+def new_paragraph(ui, section='mills'):
+    ui.open(SUPP)
+    ui.select('section', name=section)
+    ui.click_applies(ui.body.locator('.body-block.para').first.get_by_role('button', name='+ ¶ below'))
+    row = ui.body.locator('.body-block.para').nth(1)
+    return row, Prose(ui, row)
+
+
+def second_p(ui):
+    return xml_of(ui.one(SUPP, '//section[@name="mills"]').findall('p')[1])
+
+
+def test_formatting_buttons_and_keys(edge):
+    """Selected text is formatted, and unformatted, by the buttons and the keys (issue 23)."""
+    ui = edge
+    row, p = new_paragraph(ui)
+    p.type('One two three four.')
+    p.select('two')
+    fmt_button(p, 'Bold').click()
+    expect(fmt_button(p, 'Bold')).to_have_attribute('aria-pressed', 'true')
+    expect(p.box).to_be_focused()
+    p.select('three')
+    ui.page.keyboard.press('Control+u')
+    ui.page.keyboard.press('Control+i')
+    expect(fmt_button(p, 'Underline')).to_have_attribute('aria-pressed', 'true')
+    expect(fmt_button(p, 'Bold')).to_have_attribute('aria-pressed', 'false')
+    ui.apply(row)
+    got = second_p(ui)
+    assert got in ('One <b>two</b> <u><i>three</i></u> four.', 'One <b>two</b> <i><u>three</u></i> four.'), got
+
+    # And off again.
+    p.select('two')
+    ui.page.keyboard.press('Control+b')
+    p.select('three')
+    fmt_button(p, 'Italic').click()
+    ui.apply(row)
+    assert second_p(ui) == 'One two <u>three</u> four.', second_p(ui)
+
+
+def test_formatting_as_you_type(edge):
+    """With nothing selected, a format goes on or off for what's typed next; a ref can be
+    inside it."""
+    ui = edge
+    row, p = new_paragraph(ui)
+    p.focus_end()
+    ui.page.keyboard.type('Plain ')
+    fmt_button(p, 'Bold').click()
+    expect(fmt_button(p, 'Bold')).to_have_attribute('aria-pressed', 'true')
+    ui.page.keyboard.type('loud ')
+    ui.page.keyboard.press('Control+b')
+    expect(fmt_button(p, 'Bold')).to_have_attribute('aria-pressed', 'false')
+    ui.page.keyboard.type('plain.')
+    ui.apply(row)
+    assert second_p(ui) == 'Plain <b>loud</b> plain.', second_p(ui)
+
+
+def test_a_global_value(edge):
+    """Ctrl+K finds a global value by its id or its text (issue 22)."""
+    ui = edge
+    row, p = new_paragraph(ui)
+    p.type('The ford is ')
+    panel = p.generator('4 feet')
+    expect(p.gen_item(panel, '4 feet', 'fordDepth')).to_be_visible()
+    panel.locator('.gen-search').fill('fordDep')
+    p.gen_item(panel, '4 feet', 'global value').click()
+    expect(panel).to_have_count(0)
+    ui.page.keyboard.type(' deep.')
+    expect(p.chips()).to_have_text(['4 feet'])
+    ui.apply(row)
+    assert second_p(ui) == 'The ford is <dataRef ref="fordDepth" value="value"/> deep.', second_p(ui)

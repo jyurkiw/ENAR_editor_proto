@@ -219,7 +219,20 @@ async fn pick_folder(title: String, start: Option<String>, app: AppHandle) -> Op
     dialog.blocking_pick_folder().and_then(|p| p.into_path().ok()).map(|p| project::path_str(&p))
 }
 
-/// Queues folder picker answers for the e2e tests (a build with --features e2e only).
+/// A native picker for one XML file. None when cancelled.
+#[tauri::command(rename_all = "snake_case")]
+async fn pick_file(title: String, start: Option<String>, app: AppHandle) -> Option<String> {
+    if let Some(answer) = e2e::next_pick() {
+        return answer;
+    }
+    let mut dialog = app.dialog().file().set_title(title).add_filter("Supplement", &["xml"]);
+    if let Some(s) = start.filter(|s| std::path::Path::new(s).is_dir()) {
+        dialog = dialog.set_directory(s);
+    }
+    dialog.blocking_pick_file().and_then(|p| p.into_path().ok()).map(|p| project::path_str(&p))
+}
+
+/// Queues folder and file picker answers for the e2e tests (a build with --features e2e only).
 #[tauri::command(rename_all = "snake_case")]
 fn e2e_queue_pick(paths: Vec<String>) -> Result<(), AppError> {
     e2e::queue_picks(paths)
@@ -277,6 +290,7 @@ pub fn run() {
             monster_outline,
             preview_statblock,
             pick_folder,
+            pick_file,
             e2e_queue_pick
         ])
         .run(tauri::generate_context!())

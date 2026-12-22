@@ -43,8 +43,6 @@ pub const INLINE: &[InlineSpec] = &[
     InlineSpec { tag: "spellName", label: "Spell name (not an entry)", attrs: &[("name", Field::Text, false)], text: Some(Field::Text) },
     InlineSpec { tag: "itemName", label: "Item name (not an entry)", attrs: &[("name", Field::Text, false)], text: Some(Field::Text) },
     InlineSpec { tag: "creatureName", label: "Creature name (not an entry)", attrs: &[("name", Field::Text, false)], text: Some(Field::Text) },
-    InlineSpec { tag: "b", label: "Bold", attrs: &[], text: Some(Field::Text) },
-    InlineSpec { tag: "i", label: "Italic", attrs: &[], text: Some(Field::Text) },
     InlineSpec { tag: "coreBookRef", label: "Core book", attrs: &[], text: Some(Field::Text) },
     InlineSpec { tag: "coreBookChapterRef", label: "Core book chapter", attrs: &[("num", Field::Int, true)], text: Some(Field::Text) },
     InlineSpec { tag: "coreBookSectionRef", label: "Core book section", attrs: &[], text: Some(Field::Text) },

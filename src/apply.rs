@@ -36,6 +36,11 @@ fn pick(change: &Change, on_root: bool, d: &DocData) -> Option<usize> {
         Change::Batch { changes } => pick(changes.last()?, on_root, d),
         // Mentions made refs: the selection stays where it was.
         Change::Pills { .. } => None,
+        // An imported chapter opens; a paragraph's section stays.
+        Change::Import { edit } => match edit {
+            shared::import::ImportEdit::Chapter { new_name, .. } => chapter::find_chapter(&d.source, &d.nodes, new_name),
+            shared::import::ImportEdit::Paragraph { at, .. } => block::find(&d.source, &d.nodes, at),
+        },
         Change::Family { edit } => {
             let root = d.nodes.first()?;
             let kid = |c: usize| root.children.get(c).copied();
@@ -232,6 +237,19 @@ fn saved(tab: DocTab, change: &Change, card: Option<&str>) {
             }
         }
         Change::Pills { .. } => {}
+        Change::Import { edit: shared::import::ImportEdit::Chapter { .. } } => {}
+        Change::Import { edit: shared::import::ImportEdit::Paragraph { at, after, .. } } => {
+            // The paragraphs below moved down one, and what's typed in them goes along.
+            let moved = |(a, c): (Container, usize)| {
+                let down = a == *at && after.is_none_or(|n| c > n);
+                (a, if down { c + 1 } else { c })
+            };
+            tab.p_drafts.update(|d| *d = std::mem::take(d).into_iter().map(|(k, v)| (moved(k), v)).collect());
+            tab.p_failed.update(|f| *f = std::mem::take(f).into_iter().map(moved).collect());
+            if let Some(a) = after {
+                tab.block_focus.set(Some(a + 1));
+            }
+        }
         Change::Cover { .. } => tab.cover_draft.set(None),
         Change::Chapter { edit: ChapterEdit::Update { name, .. } | ChapterEdit::Delete { name } } => {
             let name = name.clone();

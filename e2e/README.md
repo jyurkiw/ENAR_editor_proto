@@ -36,7 +36,7 @@ A run goes in this order:
 1. `story/`: steps 01–12 write Grand Forks. Step 12 compares every file with
    `golden/grand-forks/`, then compiles the PDF into `out/<run>/build/`.
 2. `edges/`: independent edge cases (refused applies, Revert, Cancel on each delete, bad
-   files, the Source view, tabs, Ctrl+K's list). Each module starts from the story's last
+   files, the Source view, tabs, Ctrl+K's list, formatting, importing). Each module starts from the story's last
    snapshot.
 3. `coverage/`: fails when an edit variant (read from `shared/src`), a section block kind,
    or a feature in `features.toml` went unused. It runs only on a whole run.

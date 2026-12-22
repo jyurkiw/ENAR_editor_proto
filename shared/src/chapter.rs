@@ -344,6 +344,33 @@ fn rename_refs(source: &str, old: &str, new: &str) -> Result<String, String> {
     edit::apply(source, &splices)
 }
 
+/// Adds a chapter's XML after the last one (and its `<ch>` to chapterOrder).
+pub fn insert(source: &str, name: &str, xml: &str) -> Result<String, String> {
+    let nodes = parse(source).map_err(|e| e.message)?.nodes;
+    let root = &nodes[0];
+    let last = root.children.iter().copied().filter(|c| matches!(nodes[*c].tag.as_str(), "chapter" | "cover" | "contents" | "productDescription")).last();
+    let mut s = match last {
+        Some(l) => edit::insert_child(source, Anchor::After(&nodes[l]), xml),
+        None => match root.children.first() {
+            Some(f) => edit::insert_child(source, Anchor::Before(&nodes[*f]), xml),
+            None => edit::insert_child(source, Anchor::Into(root), xml),
+        },
+    }
+    .ok_or("can't place the chapter")?;
+    if last.is_some() {
+        s.text.insert_str(0, if source.contains("\r\n") { "\r\n" } else { "\n" });
+    }
+    let order = root.children.iter().map(|c| &nodes[*c]).find(|n| n.tag == "chapterOrder").ok_or("the supplement has no <chapterOrder>")?;
+    let ch_xml = format!("<ch name=\"{}\"/>", edit::escape_attr(name, '"'));
+    let last_ch = order.children.iter().map(|c| &nodes[*c]).filter(|n| n.tag == "ch").last();
+    let o = match last_ch {
+        Some(c) => edit::insert_child(source, Anchor::After(c), &ch_xml),
+        None => edit::insert_child(source, Anchor::Into(order), &ch_xml),
+    }
+    .ok_or("can't add the chapter to <chapterOrder>")?;
+    edit::apply(source, &[s, o])
+}
+
 pub fn plan(source: &str, change: &ChapterEdit) -> Result<String, String> {
     let nodes = parse(source).map_err(|e| e.message)?.nodes;
     match change {
@@ -363,7 +390,6 @@ pub fn plan(source: &str, change: &ChapterEdit) -> Result<String, String> {
             if find_chapter(source, &nodes, name).is_some() {
                 return Err(format!("there's already a chapter named \"{name}\""));
             }
-            let root = &nodes[0];
             let kind_attr = some(kind)
                 .filter(|k| *k != "chapter")
                 .map(|k| format!(" kind=\"{}\"", edit::escape_attr(k, '"')))
@@ -374,27 +400,7 @@ pub fn plan(source: &str, change: &ChapterEdit) -> Result<String, String> {
                 edit::escape_attr(name, '"'),
                 edit::escape_text(title)
             );
-            let last = root.children.iter().copied().filter(|c| matches!(nodes[*c].tag.as_str(), "chapter" | "cover" | "contents" | "productDescription")).last();
-            let mut s = match last {
-                Some(l) => edit::insert_child(source, Anchor::After(&nodes[l]), &xml),
-                None => match root.children.first() {
-                    Some(f) => edit::insert_child(source, Anchor::Before(&nodes[*f]), &xml),
-                    None => edit::insert_child(source, Anchor::Into(root), &xml),
-                },
-            }
-            .ok_or("can't place the chapter")?;
-            if last.is_some() {
-                s.text.insert(0, '\n');
-            }
-            let order = root.children.iter().map(|c| &nodes[*c]).find(|n| n.tag == "chapterOrder").ok_or("the supplement has no <chapterOrder>")?;
-            let ch_xml = format!("<ch name=\"{}\"/>", edit::escape_attr(name, '"'));
-            let last_ch = order.children.iter().map(|c| &nodes[*c]).filter(|n| n.tag == "ch").last();
-            let o = match last_ch {
-                Some(c) => edit::insert_child(source, Anchor::After(c), &ch_xml),
-                None => edit::insert_child(source, Anchor::Into(order), &ch_xml),
-            }
-            .ok_or("can't add the chapter to <chapterOrder>")?;
-            edit::apply(source, &[s, o])
+            insert(source, name, &xml)
         }
         ChapterEdit::Move { name, before } => {
             let ci = find_chapter(source, &nodes, name).ok_or_else(|| format!("there's no chapter named \"{name}\""))?;

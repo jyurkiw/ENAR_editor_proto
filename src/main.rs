@@ -13,6 +13,7 @@ mod cover_form;
 mod dialogs;
 mod reference_form;
 mod files;
+mod import_dialog;
 mod item_form;
 mod spell_form;
 mod spelling;

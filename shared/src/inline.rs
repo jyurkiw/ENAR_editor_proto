@@ -237,7 +237,7 @@ pub fn parse(text: &str) -> Result<Vec<Piece>, ParseError> {
                 }
                 let bold = stack.iter().any(|t| t == "b");
                 let italic = stack.iter().any(|t| t == "i");
-                let term = stack.iter().rev().find(|t| *t != "b" && *t != "i").cloned();
+                let term = stack.iter().rev().find(|t| !crate::prose::FORMAT.contains(&t.as_str())).cloned();
                 out.push(Piece::Text { text: s, bold, italic, term, start: clamp(before), end: clamp(after) });
             }
             Event::CData(t) => {
@@ -333,8 +333,11 @@ pub struct FigureInfo {
 /// Everything a paragraph's refs resolve against.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct RefCtx {
-    /// The file's `<reference>` entries as (kind, id), in file order.
+    /// The file's `<reference>` entries as (kind, id), in file order, then its global data
+    /// values as ("data", name): a `<dataRef>` can name either.
     pub entries: Vec<(String, String)>,
+    /// The `<data><global>` values: (name, value).
+    pub globals: Vec<(String, String)>,
     /// The entries' printed values; None until the backend has sent them.
     pub index: Option<RefIndex>,
     pub chapters: Vec<ChapterInfo>,
@@ -364,10 +367,16 @@ impl RefCtx {
     /// Chapters, figures and entries from the open file; `index` from the backend.
     pub fn from_doc(source: &str, nodes: &[StructNode], index: Option<RefIndex>) -> Self {
         let Some(root) = nodes.first() else { return RefCtx { index, ..Default::default() } };
-        let entries = kids(nodes, root, "reference")
+        let mut entries: Vec<(String, String)> = kids(nodes, root, "reference")
             .flat_map(|r| r.children.iter().map(|c| &nodes[*c]))
             .filter_map(|e| attr(source, e, "id").map(|id| (e.tag.clone(), id)))
             .collect();
+        let globals: Vec<(String, String)> = kids(nodes, root, "data")
+            .flat_map(|d| kids(nodes, d, "global"))
+            .flat_map(|g| kids(nodes, g, "value"))
+            .filter_map(|v| attr(source, v, "name").map(|n| (n, attr(source, v, "value").unwrap_or_default())))
+            .collect();
+        entries.extend(globals.iter().map(|(n, _)| ("data".to_string(), n.clone())));
         let order: Vec<String> = kids(nodes, root, "chapterOrder")
             .flat_map(|o| kids(nodes, o, "ch"))
             .filter_map(|c| attr(source, c, "name"))
@@ -425,7 +434,12 @@ impl RefCtx {
             }
             chapters.push(ChapterInfo { name, title, printed });
         }
-        RefCtx { entries, index, chapters, figures }
+        RefCtx { entries, globals, index, chapters, figures }
+    }
+
+    /// The global data value called `name`.
+    pub fn global(&self, name: &str) -> Option<&str> {
+        self.globals.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str())
     }
 
     /// Ids of the entries of one kind.
@@ -435,6 +449,10 @@ impl RefCtx {
 
     /// An entry's printed value: None while unknown, Err when the compiler can't print it.
     pub fn value(&self, id: &str, value: &str) -> Option<Result<String, String>> {
+        // Global values are in the file itself: no need to wait for the backend.
+        if let Some(v) = self.global(id) {
+            return Some(if value == "value" { Ok(v.to_string()) } else { Err("a global value has no body".into()) });
+        }
         let e = self.index.as_ref()?.entries.get(id)?;
         if let Some(v) = e.values.get(value) {
             return Some(Ok(v.clone()));
@@ -457,6 +475,7 @@ impl RefCtx {
         }
         Some(match self.entries.iter().find(|(_, i)| i == id) {
             Some((k, _)) => format!("\"{id}\" is a <{k}> entry, not a <{kind}>"),
+            None if kind == "data" => format!("no <reference><data id=\"{id}\"> or global value \"{id}\" in this file"),
             None => format!("no <reference><{kind} id=\"{id}\"> in this file"),
         })
     }
@@ -713,6 +732,16 @@ mod tests {
             "Krugga (Gnoll Warrior, CR 1/2, 100 XP, 5.2.1 SRD)"
         );
         assert_eq!(one(&c, r#"<coreBookChapterRef num="4">Creating Adventures</coreBookChapterRef>"#).text, "Chapter 4: Creating Adventures");
+    }
+
+    #[test]
+    fn global_values() {
+        let src = r#"<supplement><data><global><value name="adventure-noun" value="Bridge"/></global></data><reference/><chapterOrder/></supplement>"#;
+        let c = RefCtx::from_doc(src, &xml::parse(src).unwrap().nodes, None);
+        let r = one(&c, r#"<dataRef ref="adventure-noun" value="value"/>"#);
+        assert_eq!((r.text.as_str(), r.known, r.problems.len()), ("Bridge", true, 0));
+        assert!(!one(&c, r#"<dataRef ref="adventure-noun" value="body"/>"#).problems.is_empty());
+        assert!(one(&c, r#"<dataRef ref="nope" value="value"/>"#).problems[0].contains("global value"));
     }
 
     #[test]

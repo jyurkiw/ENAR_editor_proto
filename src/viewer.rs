@@ -374,6 +374,7 @@ fn TabView(tab: DocTab) -> impl IntoView {
     };
     let add_cover = move |_| apply_model(tab, CoverModel { present: true, ..Default::default() });
     let app = ctx();
+    let import_chapter = move |_| app.dialog.set(Some(Dialog::Import { tab: tab.id, place: None }));
     let add_chapter = move |_| app.dialog.set(Some(Dialog::NewChapter { tab: tab.id }));
 
     let status = move || {
@@ -446,6 +447,7 @@ fn TabView(tab: DocTab) -> impl IntoView {
                 <div class="notice info">
                     {move || format!("{} chapter(s).", chapter::chapter_nodes(&tab.doc().nodes).len())}
                     <button on:click=add_chapter disabled=move || tab.applying.get()>"Add chapter…"</button>
+                    <button on:click=import_chapter disabled=move || tab.applying.get()>"Import chapter…"</button>
                 </div>
             </Show>
             <div class="viewer-body">

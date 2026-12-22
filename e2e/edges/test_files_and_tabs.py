@@ -142,10 +142,10 @@ def test_the_generator_list(edge):
     expect(panel.locator('.gen-item').first).to_be_visible()
     ui.page.wait_for_timeout(500)                       # the library arrives
     groups = panel.locator('.gen-group').all_inner_texts()
-    assert [g.lower() for g in groups] == ['entries', 'chapters & figures', 'library', 'other tags'], groups
+    assert [g.lower() for g in groups] == ['entries', 'global values', 'chapters & figures', 'library', 'other tags'], groups
     items = panel.locator('.gen-item')
     subs = items.locator('.gen-sub').all_inner_texts()
-    tags = sum(1 for s in subs if not re.search(r'entry|chapter|figure|SRD|project', s))
+    tags = sum(1 for s in subs if not re.search(r'entry|global value|chapter|figure|SRD|project', s))
     assert items.count() - tags <= 40, (items.count(), tags)       # refs and library capped at 40
     ui.page.keyboard.press('Escape')
     expect(panel).to_have_count(0)

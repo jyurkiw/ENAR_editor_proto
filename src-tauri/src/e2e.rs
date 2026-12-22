@@ -1,7 +1,7 @@
 //! Test seams for the Playwright suite in `e2e/`. They only do anything in a build with
 //! `--features e2e`; in every other build the queue command refuses and the rest is inert.
 //!
-//! - **Folder picker**: `pick_folder` answers from a queue the test fills with
+//! - **Folder and file pickers**: `pick_folder` and `pick_file` answer from a queue the test fills with
 //!   `e2e_queue_pick` (an empty string answers Cancel) instead of opening the native dialog.
 //! - **Confirm**: [`HOOK_JS`] is run in the page after each load. It defines
 //!   `window.__enigmaE2E`, which `dialogs::confirm` asks instead of the native dialog.
