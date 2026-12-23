@@ -123,7 +123,7 @@ jobs:
         working-directory: proto_ui/e2e
         env:
           PYTHONIOENCODING: utf-8
-        run: uv run pytest --data-repo "${{ env.DATA_REPO }}" -q -rs
+        run: uv run pytest "--data-repo=${{ env.DATA_REPO }}" -q -rs
 
       - name: Keep the run folder (app log, change log, snapshots, PDF)
         if: always() && env.HAS_DATA == 'true'
