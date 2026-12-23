@@ -51,8 +51,8 @@ def launch(run_dir, port=None, env=None):
     port = port or free_port()
     extra = env
     env = dict(os.environ,
-               WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=f'--remote-debugging-port={port}',
-               WEBVIEW2_USER_DATA_FOLDER=str(run_dir / 'webview'),
+               ENIGMA_E2E_PORT=str(port),
+               ENIGMA_E2E_PROFILE=str(run_dir / 'webview'),
                ENIGMA_CONFIG_DIR=str(run_dir / 'config'),
                ENIGMA_E2E_LOG=str(run_dir / 'changes.jsonl'))
     env.update(extra or {})

@@ -260,6 +260,10 @@ fn config_dir(app: &tauri::App) -> tauri::Result<PathBuf> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[allow(unused_mut)]
+    let mut context = tauri::generate_context!();
+    #[cfg(feature = "e2e")]
+    e2e::hold_windows(&mut context);
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
@@ -278,6 +282,8 @@ pub fn run() {
                 validator: Validator::install(&cache)?,
                 last_project_file: config.join("last-project.txt"),
             });
+            #[cfg(feature = "e2e")]
+            e2e::open_windows(app)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -305,6 +311,6 @@ pub fn run() {
             pick_file,
             e2e_queue_pick
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running the Enigma editor");
 }
