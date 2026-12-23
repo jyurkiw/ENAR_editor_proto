@@ -128,6 +128,16 @@ pub async fn pick_folder(title: &str, start: Option<&str>) -> Option<String> {
     invoke("pick_folder", &A { title, start }).await.ok().flatten()
 }
 
+/// Picks one XML file.
+pub async fn pick_file(title: &str, start: Option<&str>) -> Option<String> {
+    #[derive(Serialize)]
+    struct A<'a> {
+        title: &'a str,
+        start: Option<&'a str>,
+    }
+    invoke("pick_file", &A { title, start }).await.ok().flatten()
+}
+
 pub async fn apply_change(path: &str, expected: &str, change: &Change) -> Result<ApplyResult, AppError> {
     #[derive(Serialize)]
     struct A<'a> {

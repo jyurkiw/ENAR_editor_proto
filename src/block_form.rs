@@ -19,7 +19,7 @@ use shared::statblock as sb;
 use crate::apply::apply;
 use crate::prose_editor::ChipEditor;
 use crate::section_el_form;
-use crate::state::DocTab;
+use crate::state::{ctx, Dialog, DocTab};
 
 fn highlighted(text: &str) -> impl IntoView {
     tokenize(text).into_iter().map(|(kind, s)| view! { <span class=kind.class()>{s.to_string()}</span> }).collect_view()
@@ -33,7 +33,7 @@ fn focus_stays(ev: &FocusEvent, el: &NodeRef<html::Div>) -> bool {
         .is_some_and(|(n, e)| e.contains(Some(&n)))
 }
 
-fn tag_name(tag: &str) -> &'static str {
+pub fn tag_name(tag: &str) -> &'static str {
     match tag {
         "dialog" => "Dialog",
         "speakAloud" => "Read aloud",
@@ -87,7 +87,9 @@ fn add_menu(tab: DocTab, at: StoredValue<Container>, label: &'static str, after:
                 if let Some(s) = ev.target().and_then(|t| t.dyn_into::<web_sys::HtmlSelectElement>().ok()) {
                     s.set_value("");
                 }
-                if !v.is_empty() {
+                if v == "import" {
+                    ctx().dialog.set(Some(Dialog::Import { tab: tab.id, place: Some((at.get_value(), after())) }));
+                } else if !v.is_empty() {
                     add_block(tab, at.get_value(), after(), &v);
                 }
             }>
@@ -100,6 +102,8 @@ fn add_menu(tab: DocTab, at: StoredValue<Container>, label: &'static str, after:
                     view! { <option value=v disabled=why.is_some()>{text}</option> }
                 }).collect_view()
             }}
+            // Not the store page's blurb: it isn't printed in the book, so book prose isn't for it.
+            {(!matches!(at.get_value(), Container::Description)).then(|| view! { <option value="import">"Paragraph from another supplement…"</option> })}
         </select>
     }
 }
@@ -479,7 +483,7 @@ pub fn BlockForm(tab: DocTab, at: Container) -> impl IntoView {
                     {(!is_desc).then(|| view! { <HeaderForm tab at base=header links/> })}
                     <div class="block-body">
                         <div class="body-tools">
-                            <span class="hint">"Type text; refs and tags show as chips. Click a chip to edit it; ＋ or Ctrl+K inserts one; Ctrl+B and Ctrl+I bold and italicize. Ctrl+Enter applies."</span>
+                            <span class="hint">"Type text; refs and tags show as chips. Click a chip to edit it; ＋ or Ctrl+K inserts one; B, I and U (Ctrl+B, Ctrl+I, Ctrl+U) format the selection, or what you type next. Ctrl+Enter applies."</span>
                             <span class="spacer"></span>
                             <button class="small" disabled=busy on:click=add_first>"+ ¶ at start"</button>
                             {add_menu(tab, at, "+ other at start…", || None)}

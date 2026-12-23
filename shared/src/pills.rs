@@ -240,8 +240,8 @@ fn decode(raw: &str, base: usize) -> (String, Vec<usize>) {
 }
 
 /// The runs of pillable text in `source[a..b]` (a prose element's contents): text not
-/// inside any tag, broken at every tag and comment. Not even inside `<b>` or `<i>`: they
-/// hold plain text only, so a ref there isn't valid. (start, end) bytes.
+/// inside any tag, broken at every tag and comment. Not even inside `<b>`, `<i>`
+/// or `<u>`: formatted text is left as it was styled. (start, end) bytes.
 fn runs(source: &str, a: usize, b: usize) -> Vec<(usize, usize)> {
     let bytes = source.as_bytes();
     let mut out = Vec::new();

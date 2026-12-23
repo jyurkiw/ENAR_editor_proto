@@ -347,6 +347,27 @@ fn child<'a>(nodes: &'a [StructNode], c: &StructNode, i: usize) -> Result<&'a St
     c.children.get(i).map(|k| &nodes[*k]).ok_or_else(|| "that block isn't there any more; reopen the file".to_string())
 }
 
+/// Adds a block's XML after child `after` of the container, or first in its body.
+pub fn insert(source: &str, at: &Container, after: Option<usize>, xml: &str) -> Result<String, String> {
+    let nodes = parse(source).map_err(|e| e.message)?.nodes;
+    let ci = find(source, &nodes, at).ok_or_else(|| format!("can't find that {} any more", at.tag()))?;
+    let c = &nodes[ci];
+    let anchor = match after {
+        Some(i) => Anchor::After(child(&nodes, c, i)?),
+        None => {
+            // First in the body: after the title/subtitle, before the first block.
+            match c.children.iter().map(|k| &nodes[*k]).find(|k| !is_header(&k.tag)) {
+                Some(b) => Anchor::Before(b),
+                None => match c.children.last() {
+                    Some(l) => Anchor::After(&nodes[*l]),
+                    None => Anchor::Into(c),
+                },
+            }
+        }
+    };
+    edit::apply(source, &[edit::insert_child(source, anchor, xml).ok_or("can't place it")?])
+}
+
 pub fn plan(source: &str, e: &BlockEdit) -> Result<String, String> {
     let nodes = parse(source).map_err(|e| e.message)?.nodes;
     let at = e.container();
@@ -394,20 +415,7 @@ pub fn plan(source: &str, e: &BlockEdit) -> Result<String, String> {
                 }
                 _ => "<p></p>".into(),
             };
-            let anchor = match after {
-                Some(i) => Anchor::After(child(&nodes, c, *i)?),
-                None => {
-                    // First in the body: after the title/subtitle, before the first block.
-                    match c.children.iter().map(|k| &nodes[*k]).find(|k| !is_header(&k.tag)) {
-                        Some(b) => Anchor::Before(b),
-                        None => match c.children.last() {
-                            Some(l) => Anchor::After(&nodes[*l]),
-                            None => Anchor::Into(c),
-                        },
-                    }
-                }
-            };
-            edit::apply(source, &[edit::insert_child(source, anchor, &xml).ok_or("can't place it")?])
+            insert(source, at, *after, &xml)
         }
         BlockEdit::DeleteP { child: i, .. } => {
             let p = child(&nodes, c, *i)?;

@@ -11,6 +11,7 @@ pub mod display;
 pub mod edit;
 pub mod element;
 pub mod family;
+pub mod import;
 pub mod inline;
 pub mod item;
 pub mod list;
@@ -381,6 +382,8 @@ pub enum Change {
     Batch { changes: Vec<Change> },
     /// Mentions made refs, anywhere in the file's prose ("pill every mention").
     Pills { edits: Vec<pills::PillEdit> },
+    /// A chapter or paragraph from another supplement, with what it needs.
+    Import { edit: import::ImportEdit },
 }
 
 impl Change {
@@ -399,6 +402,7 @@ impl Change {
             Change::Stat { edit } => statblock::plan(source, edit),
             Change::Batch { changes } => changes.iter().try_fold(source.to_string(), |s, c| c.plan(&s)),
             Change::Pills { edits } => pills::plan(source, edits),
+            Change::Import { edit } => import::plan(source, edit),
         }
     }
 }

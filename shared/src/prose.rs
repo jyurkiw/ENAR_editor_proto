@@ -13,7 +13,7 @@ use crate::statblock::{Field, InlineSpec, AREAS, AREA_UNITS, CONDITIONS, CRS, HA
 #[derive(Clone, Debug, PartialEq)]
 pub enum Tok {
     Text(String),
-    /// `<b>` or `<i>` opening or closing: formatting, not a chip.
+    /// `<b>`, `<i>` or `<u>` opening or closing: formatting, not a chip.
     Open(String),
     Close(String),
     /// Any other element, whole: one chip.
@@ -30,6 +30,32 @@ impl Tok {
 }
 
 const WRAP: &str = "<__p>";
+
+/// The formatting tags: shown as formatting in the prose box, never as chips.
+pub const FORMAT: &[&str] = &["b", "i", "u"];
+
+/// Appends `<tag>inner</tag>` to `out`, tidied: spaces at the ends of the formatted text go
+/// outside the tag ("<b>Note:</b> the"), a tag with no text goes away, and one that carries
+/// on from the same tag just before it joins it.
+pub fn push_format(out: &mut String, tag: &str, inner: &str) {
+    let text = inner.trim();
+    if text.is_empty() {
+        out.push_str(inner);
+        return;
+    }
+    let lead = &inner[..inner.len() - inner.trim_start().len()];
+    let trail = &inner[inner.trim_end().len()..];
+    let close = format!("</{tag}>");
+    if lead.is_empty() && out.ends_with(&close) {
+        out.truncate(out.len() - close.len());
+    } else {
+        out.push_str(lead);
+        out.push_str(&format!("<{tag}>"));
+    }
+    out.push_str(text);
+    out.push_str(&close);
+    out.push_str(trail);
+}
 
 /// Reads prose XML into pieces. A tag with markup inside (other than plain text) is one
 /// chip all the same; its `text` is its plain text.
@@ -57,7 +83,7 @@ pub fn tokenize(xml: &str) -> Result<Vec<Tok>, String> {
                 if name == "__p" {
                     continue;
                 }
-                if name == "b" || name == "i" {
+                if FORMAT.contains(&name.as_str()) {
                     out.push(Tok::Open(name));
                 } else {
                     chip = Some((1, before, name, attrs_of(&e), String::new()));
@@ -75,7 +101,7 @@ pub fn tokenize(xml: &str) -> Result<Vec<Tok>, String> {
                         let (_, start, tag, attrs, text) = chip.take().unwrap();
                         out.push(Tok::Tag { tag, attrs, text, xml: src[start..after].to_string() });
                     }
-                } else if name == "b" || name == "i" {
+                } else if FORMAT.contains(&name.as_str()) {
                     out.push(Tok::Close(name));
                 }
             }
@@ -221,6 +247,7 @@ pub fn label(t: &Tok) -> String {
         }
         "speed" => format!("{} Speed", cap(a("name"))),
         "shortNounRef" => "creature".into(),
+        "placeholder" => "placeholder".into(),
         "spellLevelRef" => "the spell's level".into(),
         "date" => "\u{2039}date\u{203a}".into(),
         "ownedBy" => "\u{2039}owner\u{203a}".into(),
@@ -243,6 +270,7 @@ pub fn chip_kind(tag: &str) -> &'static str {
         "monsterRef" | "nounRef" | "spellRef" | "itemRef" | "dataRef" | "chapterRef" | "figureRef" | "monster" | "actionRef"
         | "attackRef" | "saveRef" | "speedRef" | "shortNounRef" | "formulaRef" | "choiceRef" => "ref",
         "damage" | "healing" | "temphp" | "roll" | "savingthrow" | "skillcheck" | "spellAttack" | "area" | "speed" | "dc" => "dice",
+        "placeholder" => "placeholder",
         "condition" | "hazard" | "rule" | "spellName" | "itemName" | "creatureName" => "term",
         _ => "other",
     }
@@ -318,6 +346,9 @@ pub const LICENSE: &[InlineSpec] = &[
     InlineSpec { tag: "ownedBy", label: "The owner (the supplement's @ownedBy)", attrs: &[], text: None },
 ];
 
+/// What a `<placeholder>` can stand for.
+pub const PLACEHOLDER_KINDS: &[&str] = &["monster", "noun", "spell", "item", "data", "image", "chapter", "figure", "table", "sidebar", "parcel"];
+
 /// A supplement paragraph's tags besides its entry refs.
 pub const SUPPLEMENT: &[InlineSpec] = &[
     // "Krugga Redhide (Gnoll Warrior, CR 1/2, 100 XP, 5.2.1 SRD)": a <reference> monster
@@ -337,6 +368,7 @@ pub const SUPPLEMENT: &[InlineSpec] = &[
     InlineSpec { tag: "spellName", label: "Spell name (not an entry)", attrs: &[("name", Field::Text, false)], text: Some(Field::Text) },
     InlineSpec { tag: "itemName", label: "Item name (not an entry)", attrs: &[("name", Field::Text, false)], text: Some(Field::Text) },
     InlineSpec { tag: "creatureName", label: "Creature name (not an entry)", attrs: &[("name", Field::Text, false)], text: Some(Field::Text) },
+    InlineSpec { tag: "placeholder", label: "Placeholder (prints TBD)", attrs: &[("kind", Field::Pick(PLACEHOLDER_KINDS), false)], text: None },
     InlineSpec { tag: "coreBookRef", label: "Core book", attrs: &[], text: Some(Field::Text) },
     InlineSpec { tag: "coreBookChapterRef", label: "Core book chapter", attrs: &[("num", Field::Int, true)], text: Some(Field::Text) },
     InlineSpec { tag: "coreBookSectionRef", label: "Core book section", attrs: &[], text: Some(Field::Text) },
@@ -447,6 +479,23 @@ mod tests {
         assert_eq!(chip_kind("dc"), "dice");
         let dc = crate::statblock::inline_spec("dc").unwrap();
         assert_eq!(crate::statblock::inline_xml_with(dc, &[("stat".into(), "str".into()), ("proficiency".into(), String::new())], ""), "<dc stat=\"str\"/>");
+    }
+
+    #[test]
+    fn formatting() {
+        let t = tokenize("<b><u>x</u></b>").unwrap();
+        assert_eq!(t, [Tok::Open("b".into()), Tok::Open("u".into()), Tok::Text("x".into()), Tok::Close("u".into()), Tok::Close("b".into())]);
+        let f = |before: &str, inner: &str| {
+            let mut s = before.to_string();
+            push_format(&mut s, "b", inner);
+            s
+        };
+        assert_eq!(f("a ", "Note: "), "a <b>Note:</b> ");
+        assert_eq!(f("a", " x"), "a <b>x</b>");
+        assert_eq!(f("a", " "), "a ");
+        assert_eq!(f("a", ""), "a");
+        assert_eq!(f("<b>one</b>", "two"), "<b>onetwo</b>");
+        assert_eq!(f("<b>one</b>", " two"), "<b>one</b> <b>two</b>");
     }
 
     #[test]

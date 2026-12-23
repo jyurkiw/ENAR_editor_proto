@@ -2,8 +2,8 @@
 //! (and so its XML) is never touched:
 //!
 //! - `pillable` (blue): a mention of one of the document's own entries, which can be
-//!   turned into a ref ([`shared::pills`]); not inside bold or italics, which hold plain
-//!   text only.
+//!   turned into a ref ([`shared::pills`]); not inside bold, italics or underline:
+//!   formatted text is left as it was styled.
 //! - `spelling` (red): a word the dictionary doesn't know ([`crate::spelling`]).
 //!
 //! Each box keeps its own ranges ([`BoxMarks`]) and re-marks itself after every redraw
@@ -154,7 +154,7 @@ pub fn clear(m: &mut BoxMarks) {
 /// A run of text nodes with no chip, line break or formatting edge between them, joined.
 struct Run {
     text: String,
-    /// Outside `<b>`/`<i>` (which hold plain text only, so no ref can go there).
+    /// Outside `<b>`/`<i>`/`<u>`: formatted text is left as it was styled.
     pillable: bool,
     /// Each node and the byte offset its text starts at in `text`.
     nodes: Vec<(web_sys::Node, usize)>,
@@ -197,7 +197,7 @@ fn runs(div: &web_sys::HtmlElement) -> Vec<Run> {
             let Some(el) = k.dyn_ref::<web_sys::Element>() else { continue };
             let tag = el.tag_name().to_ascii_lowercase();
             let chip = el.class_list().contains("chip-tag");
-            let fmt = matches!(tag.as_str(), "b" | "i" | "strong" | "em");
+            let fmt = matches!(tag.as_str(), "b" | "i" | "u" | "strong" | "em");
             let breaks = chip || fmt || matches!(tag.as_str(), "br" | "div" | "p");
             if breaks {
                 out.push(Run { text: String::new(), pillable, nodes: Vec::new() });

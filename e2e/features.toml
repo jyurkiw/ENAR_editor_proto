@@ -75,5 +75,10 @@
 "Data values" = ["test_11_appendix_and_back_matter.py::test_data_values"]
 "License part and license files" = ["test_11_appendix_and_back_matter.py::test_license_part", "test_11_appendix_and_back_matter.py::test_a_license_file"]
 "Compiler build" = ["test_12_build.py::test_the_compiler_builds_it"]
+"Bold, italic and underline" = ["test_prose.py::test_formatting_buttons_and_keys", "test_prose.py::test_formatting_as_you_type"]
+"Ctrl+K: global values" = ["test_prose.py::test_a_global_value"]
+"Import a chapter" = ["test_import.py::test_import_a_chapter"]
+"Import a paragraph" = ["test_import.py::test_import_a_paragraph"]
+"Import: the file is checked" = ["test_import.py::test_only_a_supplement"]
 
 [pending]

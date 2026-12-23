@@ -105,6 +105,7 @@ jobs:
             minifp
             numprint
             psnfss
+            ulem
       - name: The dndbook class
         if: env.HAS_DATA == 'true'
         shell: pwsh

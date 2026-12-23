@@ -3,9 +3,10 @@
 //! never shows here; the Source view has it.
 //!
 //! - Click a chip to edit its fields (or remove it); Backspace deletes a chip.
-//! - Ctrl+B / Ctrl+I bold and italicize the selection.
+//! - The B, I and U buttons (Ctrl+B, Ctrl+I, Ctrl+U) format the selection; with nothing
+//!   selected, they turn that format on or off for what's typed next.
 //! - Ctrl+K or ＋ opens the ref generator: a search over what fits here (this stat
-//!   block's actions, the file's entries, chapters and figures, the SRD library and the
+//!   block's actions, the file's entries, global values, chapters and figures, the SRD library and the
 //!   project's files) and the other tags, ranked by context (a table cell under a "Spell"
 //!   heading puts spells first). Picking a library spell, monster or item that isn't an
 //!   entry yet adds its `<reference>` entry too.
@@ -23,6 +24,7 @@ use shared::prose::{self, LibEntry, Palette, Tok};
 use shared::reference::{self, RefEdit, RefEntry};
 use shared::statblock::{Field, InlineSpec};
 use shared::Change;
+use wasm_bindgen::closure::Closure;
 use wasm_bindgen::JsCast;
 
 use crate::apply::apply;
@@ -42,6 +44,16 @@ pub struct ProseEnv {
     pub noun: Memo<String>,
     /// The names of the file's own entries, for the blue "make this a pill" underlines.
     pub pills: Memo<Vec<shared::pills::Candidate>>,
+    /// The formats on at the caret, in the order of [`FORMATS`].
+    pub fmt: RwSignal<[bool; 3]>,
+}
+
+/// The formats: the command, its key, the button and its name.
+const FORMATS: [(&str, &str, &str, &str); 3] = [("bold", "b", "B", "Bold"), ("italic", "i", "I", "Italic"), ("underline", "u", "U", "Underline")];
+
+fn formats_on() -> [bool; 3] {
+    let hd = document().and_then(|d| d.dyn_into::<web_sys::HtmlDocument>().ok());
+    FORMATS.map(|(cmd, ..)| hd.as_ref().is_some_and(|d| d.query_command_state(cmd).unwrap_or(false)))
 }
 
 /// Gives the page's prose boxes their environment.
@@ -60,7 +72,22 @@ pub fn provide_env(tab: DocTab, palette: Palette, own: Option<Memo<Vec<(String, 
         }
     });
     let pills = Memo::new(move |_| shared::pills::candidates(&doc.get(), palette));
-    let env = ProseEnv { tab, palette, doc, own, noun, pills };
+    let fmt = RwSignal::new([false; 3]);
+    // One listener for the page's boxes: the buttons follow the caret.
+    let on_select = Closure::<dyn Fn()>::new(move || {
+        let on = formats_on();
+        if fmt.try_get_untracked().is_some_and(|f| f != on) {
+            fmt.set(on);
+        }
+    });
+    if let Some(d) = document() {
+        let _ = d.add_event_listener_with_callback("selectionchange", on_select.as_ref().unchecked_ref());
+    }
+    let on_select = StoredValue::new_local(on_select);
+    on_cleanup(move || {
+        on_select.try_with_value(|c| document().map(|d| d.remove_event_listener_with_callback("selectionchange", c.as_ref().unchecked_ref())));
+    });
+    let env = ProseEnv { tab, palette, doc, own, noun, pills, fmt };
     provide_context(env);
     env
 }
@@ -175,8 +202,9 @@ fn serialize(node: &web_sys::Node) -> String {
                 }
                 let inner = serialize(&k);
                 match el.tag_name().to_ascii_uppercase().as_str() {
-                    "B" | "STRONG" if !inner.is_empty() => out.push_str(&format!("<b>{inner}</b>")),
-                    "I" | "EM" if !inner.is_empty() => out.push_str(&format!("<i>{inner}</i>")),
+                    "B" | "STRONG" => prose::push_format(&mut out, "b", &inner),
+                    "I" | "EM" => prose::push_format(&mut out, "i", &inner),
+                    "U" => prose::push_format(&mut out, "u", &inner),
                     "BR" => out.push(' '),
                     "DIV" | "P" => {
                         if !out.is_empty() && !out.ends_with(' ') {
@@ -371,12 +399,14 @@ enum Act {
 fn choices(env: &ProseEnv, lib: &[LibEntry], q: &str, hint: &str) -> Vec<Choice> {
     let want = prose::hint_kind(hint);
     let boost = |kind: &str| if want == Some(kind) { 30 } else { 0 };
-    let mut out: Vec<Choice> = Vec::new();
-    let mut push = |label: String, sub: String, group: &'static str, base: u32, kind: &str, act: Act| {
-        if let Some(s) = prose::score(&label, q) {
-            out.push(Choice { label, sub, group, score: s + base + boost(kind), act });
+    let found: std::cell::RefCell<Vec<Choice>> = Default::default();
+    // `also`: another name it's found by (a data value's id).
+    let push_as = |label: String, also: &str, sub: String, group: &'static str, base: u32, kind: &str, act: Act| {
+        if let Some(s) = prose::score(&label, q).max(prose::score(also, q)) {
+            found.borrow_mut().push(Choice { label, sub, group, score: s + base + boost(kind), act });
         }
     };
+    let push = |label: String, sub: String, group: &'static str, base: u32, kind: &str, act: Act| push_as(label, "", sub, group, base, kind, act);
     let pal = env.palette;
     if pal == Palette::StatBlock {
         for (tag, id, name) in env.own.get_untracked() {
@@ -400,8 +430,12 @@ fn choices(env: &ProseEnv, lib: &[LibEntry], q: &str, hint: &str) -> Vec<Choice>
             let Some(rt) = pal.ref_tag(kind) else { continue };
             let values = doc.index.as_ref().and_then(|i| i.entries.get(id)).map(|e| e.values.clone()).unwrap_or_default();
             if kind == "data" {
-                let label = values.get("value").cloned().unwrap_or_else(|| id.clone());
-                push(label, "data entry".into(), "Entries", 20, kind, Act::Insert(format!("<{rt} ref=\"{}\" value=\"value\"/>", escape_attr(id, '"'))));
+                // Shown as it prints, found by that or its id.
+                let global = doc.global(id);
+                let value = global.or_else(|| values.get("value").map(String::as_str)).filter(|v| !v.trim().is_empty());
+                let label = value.unwrap_or(id).to_string();
+                let (what, group) = if global.is_some() { ("global value", "Global values") } else { ("data entry", "Entries") };
+                push_as(label, id, format!("{what} \u{b7} {id}"), group, 20, kind, Act::Insert(format!("<{rt} ref=\"{}\" value=\"value\"/>", escape_attr(id, '"'))));
                 continue;
             }
             // One row per form the entry has (its name, display name, short name), each
@@ -488,6 +522,7 @@ fn choices(env: &ProseEnv, lib: &[LibEntry], q: &str, hint: &str) -> Vec<Choice>
     for s in pal.tags() {
         push(s.label.to_string(), format!("<{}>", s.tag).replace(['<', '>'], ""), "Other tags", 0, "", Act::NewTag(s.tag));
     }
+    let mut out = found.into_inner();
     // Best first; on a tie, keep each group together, in the order they were added (so an
     // empty search lists this stat block, then entries, then the library, then the tags).
     let mut groups: Vec<&'static str> = Vec::new();
@@ -533,7 +568,10 @@ fn TagForm(spec: &'static InlineSpec, attrs: RwSignal<Vec<(String, String)>>, te
                     "chapter" => o.extend(d.chapters.iter().map(|c| (c.name.clone(), c.title.clone()))),
                     "figure" => o.extend(d.figures.iter().map(|f| (f.id.clone(), f.id.clone()))),
                     _ => o.extend(d.entries.iter().filter(|(kind, _)| kind == k).map(|(_, id)| {
-                        let n = d.index.as_ref().and_then(|i| i.entries.get(id)).and_then(|e| e.values.get("name")).cloned().unwrap_or_else(|| id.clone());
+                        let n = match d.global(id) {
+                            Some(v) => v.to_string(),
+                            None => d.index.as_ref().and_then(|i| i.entries.get(id)).and_then(|e| e.values.get("name")).cloned().unwrap_or_else(|| id.clone()),
+                        };
                         (id.clone(), n)
                     })),
                 }
@@ -1029,8 +1067,34 @@ pub fn ChipEditor(
         last.set_value(None);
         set.run(tokens_xml(&kept));
     };
+    // A license notice is text and blanks only.
+    let can_format = env.palette != Palette::License;
+    let focused = RwSignal::new(false);
+    let format = move |i: usize| {
+        let Some(div) = el.get_untracked().filter(|_| can_format) else { return };
+        if range_in(&div).is_none() {
+            // Not in the box yet: start at its end.
+            let _ = div.focus();
+            if let (Some(sel), Some(d)) = (web_sys::window().and_then(|w| w.get_selection().ok().flatten()), document()) {
+                if let Ok(r) = d.create_range() {
+                    let _ = r.select_node_contents(&div);
+                    r.collapse_with_to_start(false);
+                    let _ = sel.remove_all_ranges();
+                    let _ = sel.add_range(&r);
+                }
+            }
+        } else {
+            let _ = div.focus();
+        }
+        exec(FORMATS[i].0, None);
+        // With nothing selected the caret doesn't move, so no selectionchange says so.
+        env.fmt.set(formats_on());
+        emit();
+    };
     let on_key = move |ev: KeyboardEvent| {
         let k = ev.key();
+        let plain_ctrl = ev.ctrl_key() && !ev.alt_key() && !ev.shift_key();
+        let fmt_key = FORMATS.iter().position(|(_, key, ..)| plain_ctrl && k.eq_ignore_ascii_case(key));
         if k == "Enter" {
             // No line breaks in prose: Enter applies (the card's own key handler).
             ev.prevent_default();
@@ -1038,12 +1102,9 @@ pub fn ChipEditor(
             ev.prevent_default();
             ev.stop_propagation();
             open_gen();
-        } else if ev.ctrl_key() && (k == "b" || k == "i") {
+        } else if let Some(i) = fmt_key {
             ev.prevent_default();
-            if let Some(hd) = document().and_then(|d| d.dyn_into::<web_sys::HtmlDocument>().ok()) {
-                let _ = hd.exec_command(if k == "b" { "bold" } else { "italic" });
-            }
-            emit();
+            format(i);
         } else if k == "Escape" && panel.with_untracked(|p| *p != Panel::None) {
             ev.stop_propagation();
             close_panel();
@@ -1080,7 +1141,20 @@ pub fn ChipEditor(
             <div class="chip-row">
                 <div node_ref=el id=move || { let i = id.get(); (!i.is_empty()).then_some(i) } class="chip-box" class:single=single contenteditable="true" spellcheck="false" data-placeholder=placeholder
                     class:hidden=move || bad.with(|b| b.is_some())
+                    on:focus=move |_| focused.set(true) on:blur=move |_| focused.set(false)
                     on:input=move |_| emit() on:keydown=on_key on:click=on_click on:contextmenu=on_menu></div>
+                {(can_format && !single).then(|| view! {
+                    <div class="fmt-bar" role="group" aria-label="Format">
+                        {FORMATS.iter().enumerate().map(|(i, (cmd, key, letter, name))| {
+                            let on = move || focused.get() && env.fmt.with(|f| f[i]);
+                            view! {
+                                <button type="button" tabindex="-1" class=format!("icon-btn fmt-btn fmt-{cmd}") class:on=on
+                                    aria-pressed=move || on().to_string() title=format!("{name} (Ctrl+{})", key.to_uppercase())
+                                    on:mousedown=move |ev: MouseEvent| { ev.prevent_default(); format(i); }>{*letter}</button>
+                            }
+                        }).collect_view()}
+                    </div>
+                })}
                 <button type="button" class="icon-btn chip-add" title="Insert a ref or tag (Ctrl+K)" on:mousedown=move |ev: MouseEvent| {
                     // Keep the caret where it was.
                     ev.prevent_default();

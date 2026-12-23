@@ -23,7 +23,7 @@ import harness
 SHARED = harness.PROTO_UI / 'shared' / 'src'
 # Change targets and the enum each one's `edit` is.
 TARGETS = {'Chapter': 'ChapterEdit', 'Reference': 'RefEdit', 'Block': 'BlockEdit', 'Table': 'TableEdit', 'List': 'ListEdit',
-           'Box': 'BoxEdit', 'Monster': 'MonsterEdit', 'Family': 'FamilyEdit', 'Stat': 'StatEdit'}
+           'Box': 'BoxEdit', 'Monster': 'MonsterEdit', 'Family': 'FamilyEdit', 'Stat': 'StatEdit', 'Import': 'ImportEdit'}
 WHOLE = ['Cover', 'Element', 'Batch', 'Pills']        # changes with no `op` to check
 
 
