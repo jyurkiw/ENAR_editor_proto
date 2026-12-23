@@ -184,6 +184,17 @@ async fn preview_statblock(path: String, monster: String, app: AppHandle) -> Res
     .await
 }
 
+/// Compiles the supplement or monster file at `path` to a PDF beside it.
+#[tauri::command(rename_all = "snake_case")]
+async fn export_pdf(path: String, app: AppHandle) -> Result<shared::Exported, AppError> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let p = state.project()?;
+        validate::export_pdf(&path, &p, &state.validator)
+    })
+    .await
+}
+
 /// A logo a cover would print, as the compiler finds it: its src, or `file` (default the
 /// DMs Guild logo's) in the supplement's folder or the nearest one above.
 #[tauri::command(rename_all = "snake_case")]
@@ -249,6 +260,10 @@ fn config_dir(app: &tauri::App) -> tauri::Result<PathBuf> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[allow(unused_mut)]
+    let mut context = tauri::generate_context!();
+    #[cfg(feature = "e2e")]
+    e2e::hold_windows(&mut context);
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
@@ -267,6 +282,8 @@ pub fn run() {
                 validator: Validator::install(&cache)?,
                 last_project_file: config.join("last-project.txt"),
             });
+            #[cfg(feature = "e2e")]
+            e2e::open_windows(app)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -289,10 +306,11 @@ pub fn run() {
             find_logo,
             monster_outline,
             preview_statblock,
+            export_pdf,
             pick_folder,
             pick_file,
             e2e_queue_pick
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running the Enigma editor");
 }

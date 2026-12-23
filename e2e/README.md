@@ -12,7 +12,7 @@ uv run pytest --no-build    # reuses the last e2e build
 
 You need `uv`, the Tauri CLI and trunk (as for `cargo tauri dev`), and an enigma-narrative
 checkout. The checkout defaults to `E:\Data\enigma-narrative`; change it with
-`--data-repo PATH` or `ENIGMA_DATA_REPO`. You don't need to install Playwright's own
+`--data-repo=PATH` (with the `=`) or `ENIGMA_DATA_REPO`. You don't need to install Playwright's own
 browsers, because it attaches to the app's WebView2.
 
 ## What a run does
@@ -55,7 +55,7 @@ Python environment (`%LOCALAPPDATA%\com.enigmanarrative.editor\venv`).
 `windows-latest` (which has WebView2):
 - **The editor's tools:** Rust with the wasm target, trunk, the Tauri CLI and uv.
 - **TeX:** TeX Live, with the dndbook class cloned into `TEXMFHOME`.
-- **The run:** `uv run pytest --data-repo <checkout>`. Each run's folder is kept as an
+- **The run:** `uv run pytest --data-repo=<checkout>`. Each run's folder is kept as an
   artifact: the app log, change log, snapshots and the PDF.
 
 The data repo is private, so the job needs a repository secret, `ENIGMA_DATA_TOKEN`. Make

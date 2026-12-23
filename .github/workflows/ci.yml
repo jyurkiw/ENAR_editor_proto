@@ -112,6 +112,8 @@ jobs:
         run: |
           $home_tree = (kpsewhich -var-value TEXMFHOME).Trim()
           git clone --depth 1 https://github.com/rpgtex/DND-5e-LaTeX-Template "$home_tree/tex/latex/dnd"
+          # This folder is TEXMFLOCAL too, where TeX finds only what the filename index lists.
+          mktexlsr $home_tree
           $found = kpsewhich dndbook.cls
           if (-not $found) { throw "dndbook.cls isn't on TeX's path (TEXMFHOME is $home_tree)" }
           Write-Output "dndbook.cls: $found"
@@ -121,7 +123,7 @@ jobs:
         working-directory: proto_ui/e2e
         env:
           PYTHONIOENCODING: utf-8
-        run: uv run pytest --data-repo "${{ env.DATA_REPO }}" -q -rs
+        run: uv run pytest "--data-repo=${{ env.DATA_REPO }}" -q -rs
 
       - name: Keep the run folder (app log, change log, snapshots, PDF)
         if: always() && env.HAS_DATA == 'true'

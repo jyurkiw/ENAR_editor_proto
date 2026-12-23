@@ -128,6 +128,15 @@ pub async fn pick_folder(title: &str, start: Option<&str>) -> Option<String> {
     invoke("pick_folder", &A { title, start }).await.ok().flatten()
 }
 
+/// Compiles a file to a PDF beside it.
+pub async fn export_pdf(path: &str) -> Result<shared::Exported, AppError> {
+    #[derive(Serialize)]
+    struct A<'a> {
+        path: &'a str,
+    }
+    invoke("export_pdf", &A { path }).await
+}
+
 /// Picks one XML file.
 pub async fn pick_file(title: &str, start: Option<&str>) -> Option<String> {
     #[derive(Serialize)]

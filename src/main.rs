@@ -111,6 +111,33 @@ fn App() -> impl IntoView {
     }
 }
 
+/// Compiles the tab's file as it is on disk, once its applies are done.
+fn export_pdf(app: AppCtx, tab: state::DocTab) {
+    if tab.applying.get_untracked() {
+        set_timeout(move || export_pdf(app, tab), std::time::Duration::from_millis(100));
+        return;
+    }
+    let run = move || {
+        app.busy.set(Some("Exporting the PDF…".into()));
+        spawn_local(async move {
+            let r = api::export_pdf(&tab.doc_untracked().path).await;
+            app.busy.set(None);
+            match r {
+                Ok(e) => {
+                    app.dialog.set(Some(Dialog::Exported(e)));
+                    app.refresh_files();
+                }
+                Err(e) => app.show_error(e),
+            }
+        });
+    };
+    match tab.unapplied() {
+        0 => run(),
+        1 => dialogs::ask("1 edit isn't applied, so it won't be in the PDF. Export anyway?", run),
+        n => dialogs::ask(format!("{n} edits aren't applied, so they won't be in the PDF. Export anyway?"), run),
+    }
+}
+
 #[component]
 fn Toolbar() -> impl IntoView {
     let app = ctx();
@@ -134,6 +161,16 @@ fn Toolbar() -> impl IntoView {
             app.dialog.set(Some(Dialog::NewMagicItem { parent: p.root }));
         }
     };
+    // The compiler prints supplements and monster files.
+    let printable = move || {
+        app.active_tab().filter(|t| matches!(t.doc().kind, shared::DocKind::Supplement | shared::DocKind::Monsters))
+    };
+    let export = move |_| {
+        if let Some(tab) = untrack(printable) {
+            // A form left by this click applies a frame later.
+            set_timeout(move || export_pdf(app, tab), std::time::Duration::from_millis(100));
+        }
+    };
     view! {
         <header class="toolbar">
             <span class="brand">"Enigma Narrative"</span>
@@ -146,6 +183,7 @@ fn Toolbar() -> impl IntoView {
             <button disabled=move || app.project.get().is_none() on:click=new_monster_file>"New monster file…"</button>
             <button disabled=move || app.project.get().is_none() on:click=new_item>"New magic item…"</button>
             <button disabled=move || app.project.get().is_none() on:click=new_spell>"New spell…"</button>
+            <button disabled=move || printable().is_none() || app.busy.get().is_some() title="Compile the open supplement or monster file to a PDF beside it" on:click=export>"Export PDF"</button>
         </header>
     }
 }
