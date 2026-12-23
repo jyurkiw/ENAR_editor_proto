@@ -187,6 +187,37 @@ pub fn preview(path: &str, monster: &str, project: &ProjectInfo, v: &Validator) 
     }
 }
 
+/// Compiles a supplement or monster file to a PDF beside it (`encompile FILE --pdf`).
+pub fn export_pdf(path: &str, project: &ProjectInfo, v: &Validator) -> Result<shared::Exported, AppError> {
+    let file = dunce::canonicalize(path).map_err(|e| AppError::new(format!("Can't open {path}: {e}")))?;
+    let folder = file.parent().unwrap_or(Path::new("."));
+    let mut cmd = Command::new(uv_exe());
+    cmd.args(["run", "--quiet", "--project", &project.compiler_dir, "python", "-m", "encompile"])
+        .arg(&file)
+        .arg("--pdf")
+        // The compiler names what it wrote relative to where it runs.
+        .current_dir(folder)
+        .env("PYTHONPATH", &project.compiler_dir)
+        .env("PYTHONIOENCODING", "utf-8")
+        .env("UV_PROJECT_ENVIRONMENT", &v.venv);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let out = cmd.output().map_err(|e| AppError::new(format!("couldn't run uv: {e}")))?;
+    let (stdout, stderr) = (String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    if !out.status.success() {
+        return Err(AppError {
+            message: "The PDF wasn't made.".into(),
+            details: stderr.lines().filter(|l| !l.trim().is_empty()).map(str::to_string).collect(),
+        });
+    }
+    let after = |text: &str, prefix: &str| text.lines().filter_map(|l| l.strip_prefix(prefix)).map(|l| l.trim().to_string()).collect::<Vec<_>>();
+    Ok(shared::Exported { folder: path_str(folder), files: after(&stdout, "wrote "), warnings: after(&stderr, "warning: ") })
+}
+
 fn base64(bytes: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut s = String::with_capacity(bytes.len().div_ceil(3) * 4);

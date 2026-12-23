@@ -184,6 +184,17 @@ async fn preview_statblock(path: String, monster: String, app: AppHandle) -> Res
     .await
 }
 
+/// Compiles the supplement or monster file at `path` to a PDF beside it.
+#[tauri::command(rename_all = "snake_case")]
+async fn export_pdf(path: String, app: AppHandle) -> Result<shared::Exported, AppError> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let p = state.project()?;
+        validate::export_pdf(&path, &p, &state.validator)
+    })
+    .await
+}
+
 /// A logo a cover would print, as the compiler finds it: its src, or `file` (default the
 /// DMs Guild logo's) in the supplement's folder or the nearest one above.
 #[tauri::command(rename_all = "snake_case")]
@@ -289,6 +300,7 @@ pub fn run() {
             find_logo,
             monster_outline,
             preview_statblock,
+            export_pdf,
             pick_folder,
             pick_file,
             e2e_queue_pick

@@ -31,7 +31,7 @@ it in a release executable. The script copies the results to `release\`:
   entry and an uninstaller.
 
 At run time the app needs WebView2 (part of Windows 10/11) and, for validation, `uv`
-(the stat block preview also needs pdflatex and the dndbook class). A
+(PDF export and the stat block preview also need pdflatex and the dndbook class). A
 double-clicked app looks for `uv` on PATH, then in `%USERPROFILE%\.local\bin`,
 `%USERPROFILE%\.cargo\bin` and `%LOCALAPPDATA%\Programs\uv`. Its settings and validation venv live
 in `%APPDATA%\com.enigmanarrative.editor` and `%LOCALAPPDATA%\com.enigmanarrative.editor`, shared
@@ -65,6 +65,9 @@ with dev builds.
   through the same uv environment as the validator), pdflatex sets it, and it's cropped to the
   block. While the tab is showing, every applied change prints it again; the last picture stays
   up, faded, until the new one is ready. Needs pdflatex and the dndbook class.
+- **Export PDF** (toolbar; supplements and monster files): runs `python -m encompile FILE --pdf`,
+  so the PDF and the compiler's other files are written beside the open one. Compiler warnings
+  are shown when it's done. Needs pdflatex and the dndbook class.
 - **Import** (supplements): "Import chapter…" on the supplement's page, or "Paragraph from
   another supplement…" in a section's "+ other below…" menu. The other file must validate
   against the same schema. A chapter's sections and paragraphs can be left out. What the text

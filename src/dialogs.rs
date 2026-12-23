@@ -88,6 +88,27 @@ pub fn BusyNotice() -> impl IntoView {
 }
 
 #[component]
+fn ExportedDialog(e: shared::Exported) -> impl IntoView {
+    let app = ctx();
+    view! {
+        <div class="modal-backdrop">
+            <div class="modal export-modal">
+                <h2>"PDF exported"</h2>
+                <p>"In " <code>{e.folder}</code> ":"</p>
+                <ul class="details">{e.files.into_iter().map(|f| view! { <li>{f}</li> }).collect_view()}</ul>
+                {(!e.warnings.is_empty()).then(|| view! {
+                    <p>"The compiler warned:"</p>
+                    <ul class="details export-warnings">{e.warnings.into_iter().map(|w| view! { <li>{w}</li> }).collect_view()}</ul>
+                })}
+                <div class="buttons">
+                    <button class="primary" on:click=move |_| app.dialog.set(None)>"OK"</button>
+                </div>
+            </div>
+        </div>
+    }
+}
+
+#[component]
 pub fn Dialogs() -> impl IntoView {
     let app = ctx();
     move || match app.dialog.get() {
@@ -100,6 +121,7 @@ pub fn Dialogs() -> impl IntoView {
         Some(Dialog::NewMagicItem { parent }) => view! { <NewMagicItemDialog parent/> }.into_any(),
         Some(Dialog::NewSpell { parent }) => view! { <NewSpellDialog parent/> }.into_any(),
         Some(Dialog::NewChapter { tab }) => view! { <NewChapterDialog tab_id=tab/> }.into_any(),
+        Some(Dialog::Exported(e)) => view! { <ExportedDialog e/> }.into_any(),
         Some(Dialog::Import { tab, place }) => view! { <crate::import_dialog::ImportDialog tab_id=tab place/> }.into_any(),
         Some(Dialog::PillAll { tab, title, cands, all }) => view! { <PillAllDialog tab_id=tab title cands all/> }.into_any(),
     }

@@ -373,6 +373,8 @@ pub enum Dialog {
     NewSpell { parent: String },
     /// Add a chapter to the file in this tab.
     NewChapter { tab: u32 },
+    /// A PDF was made: where, and what the compiler warned about.
+    Exported(shared::Exported),
     /// Import a chapter into the file in this tab, or (with a place: the container, and
     /// the child to follow) a paragraph.
     Import { tab: u32, place: Option<(Container, Option<usize>)> },

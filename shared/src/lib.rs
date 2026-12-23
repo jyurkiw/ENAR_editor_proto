@@ -326,6 +326,15 @@ pub struct Preview {
     pub warnings: Vec<String>,
 }
 
+/// What an export wrote beside the file, by name (the PDF first), and what the compiler
+/// warned about.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Exported {
+    pub folder: String,
+    pub files: Vec<String>,
+    pub warnings: Vec<String>,
+}
+
 /// Arguments for creating a new supplement.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct NewSupplement {
